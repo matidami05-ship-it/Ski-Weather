@@ -9,7 +9,6 @@ actor NWSClient {
         let properties: Properties
         struct Properties: Decodable {
             let forecastHourly: String?
-            let observationStations: String?
         }
     }
 
@@ -26,37 +25,33 @@ actor NWSClient {
 
     private struct Quantity: Decodable {
         let value: Double?
-        let unitCode: String?
     }
 
-    private struct Stations: Decodable {
-        let features: [Feature]
-        struct Feature: Decodable {
-            let geometry: Geometry
-            let properties: Properties
-        }
-        struct Geometry: Decodable { let coordinates: [Double] }
-        struct Properties: Decodable {
-            let stationIdentifier: String
-            let name: String?
-        }
-    }
+    /// Airport report (METAR) from the Aviation Weather Center.
+    private struct AirportReport: Decodable {
+        let icaoId: String
+        let name: String?
+        let lat: Double
+        let lon: Double
+        let obsTime: Double
+        let temp: Double?       // °C
+        let dewp: Double?       // °C
+        let wdir: Direction?
+        let wspd: Double?       // knots
+        let wgst: Double?       // knots
+        let slp: Double?        // hPa
+        let altim: Double?      // hPa
 
-    private struct Observation: Decodable {
-        let properties: Properties
-        struct Properties: Decodable {
-            let timestamp: String
-            let temperature: Quantity?
-            let relativeHumidity: Quantity?
-            let windSpeed: Quantity?
-            let windGust: Quantity?
-            let windDirection: Quantity?
-            let seaLevelPressure: Quantity?
+        /// Degrees, or the text "VRB" when the wind is variable.
+        struct Direction: Decodable {
+            let degrees: Double?
+            init(from decoder: Decoder) throws {
+                degrees = try? decoder.singleValueContainer().decode(Double.self)
+            }
         }
     }
 
     private var points: [String: Point] = [:]
-    private var stations: [String: [Stations.Feature]] = [:]
 
     private func get<T: Decodable>(_ string: String) async throws -> T {
         guard let url = URL(string: string) else { throw WeatherError.badResponse(0) }
@@ -99,46 +94,32 @@ actor NWSClient {
         return source
     }
 
-    /// The closest official station that has reported a temperature in the last 75 minutes, within 40 km.
+    /// The closest airport station within 40 km that reported a temperature in the last 75 minutes.
+    /// Read from the Aviation Weather Center, because api.weather.gov can run over an hour late with blank values.
     func nearestObservation(latitude: Double, longitude: Double) async throws -> NearbyObservation? {
-        let place = key(latitude, longitude)
         let here = CLLocation(latitude: latitude, longitude: longitude)
-        if stations[place] == nil {
-            guard let link = try await point(place).properties.observationStations else { return nil }
-            let list: Stations = try await get(link)
-            stations[place] = list.features
+        let tall = 0.4
+        let wide = tall / max(cos(latitude * .pi / 180), 0.2)
+        let box = String(format: "%.2f,%.2f,%.2f,%.2f", latitude - tall, longitude - wide, latitude + tall, longitude + wide)
+        let reports: [AirportReport] = try await get("https://aviationweather.gov/api/data/metar?bbox=\(box)&format=json")
+        let now = Date().timeIntervalSince1970
+        func distance(_ report: AirportReport) -> Double {
+            here.distance(from: CLLocation(latitude: report.lat, longitude: report.lon)) / 1000
         }
-        func distance(_ station: Stations.Feature) -> Double {
-            let c = station.geometry.coordinates
-            guard c.count >= 2 else { return .infinity }
-            return here.distance(from: CLLocation(latitude: c[1], longitude: c[0])) / 1000
-        }
-        let nearest = (stations[place] ?? []).sorted { distance($0) < distance($1) }.prefix(4)
-        for station in nearest where distance(station) < 40 {
-            let id = station.properties.stationIdentifier
-            let latest: Observation
-            do {
-                latest = try await get("https://api.weather.gov/stations/\(id)/observations/latest")
-            } catch {
-                continue
-            }
-            let p = latest.properties
-            guard let time = Self.date(p.timestamp), Date().timeIntervalSince(time) < 75 * 60,
-                  let temperature = p.temperature?.value else { continue }
-            var reading = TempestReading(time: time)
-            reading.temperature = temperature
-            reading.humidity = p.relativeHumidity?.value
-            reading.windAverage = Self.metersPerSecond(p.windSpeed)
-            reading.windGust = Self.metersPerSecond(p.windGust)
-            reading.windDirection = p.windDirection?.value
-            reading.seaLevelPressure = p.seaLevelPressure?.value.map { $0 / 100 } // Pa → hPa
-            return NearbyObservation(name: station.properties.name ?? id, distance: distance(station), reading: reading)
-        }
-        return nil
-    }
+        let usable = reports.filter { $0.temp != nil && now - $0.obsTime < 75 * 60 && distance($0) < 40 }
+        guard let report = usable.min(by: { distance($0) < distance($1) }), let temperature = report.temp else { return nil }
 
-    private static func metersPerSecond(_ quantity: Quantity?) -> Double? {
-        guard let value = quantity?.value else { return nil }
-        return quantity?.unitCode?.hasSuffix("m_s-1") == true ? value : value / 3.6
+        var reading = TempestReading(time: Date(timeIntervalSince1970: report.obsTime))
+        reading.temperature = temperature
+        if let dew = report.dewp {
+            let ratio = exp(17.625 * dew / (243.04 + dew)) / exp(17.625 * temperature / (243.04 + temperature))
+            reading.humidity = min(100 * ratio, 100)
+        }
+        reading.windAverage = report.wspd.map { $0 * 0.514444 }
+        reading.windGust = report.wgst.map { $0 * 0.514444 }
+        reading.windDirection = report.wdir?.degrees
+        reading.seaLevelPressure = report.slp ?? report.altim
+        let name = report.name?.components(separatedBy: ",").first ?? report.icaoId
+        return NearbyObservation(name: name, distance: distance(report), reading: reading)
     }
 }

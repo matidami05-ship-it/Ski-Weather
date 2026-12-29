@@ -159,11 +159,11 @@ struct RadarScreen: View {
                 }
                 Spacer()
                 if radar.isLive || radar.currentFrame?.isForecast == true {
-                    Text(radar.isLive ? "LIVE" : "FORECAST")
+                    Text(radar.isLive ? (isCurrent(radar) ? "LIVE" : "LATEST") : "FORECAST")
                         .font(.caption2.weight(.heavy))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(radar.isLive ? Color.red : Color.purple, in: Capsule())
+                        .background(radar.isLive ? (isCurrent(radar) ? Color.red : Color.gray) : Color.purple, in: Capsule())
                 }
             }
 
@@ -196,6 +196,12 @@ struct RadarScreen: View {
         .foregroundStyle(.white)
         .padding(14)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    /// Radars scan every 4–10 minutes, so anything older than 15 isn't live.
+    private func isCurrent(_ radar: RadarModel) -> Bool {
+        guard let frame = radar.currentFrame else { return false }
+        return Date().timeIntervalSince(frame.time) < 15 * 60
     }
 
     private func credit(_ radar: RadarModel) -> String {

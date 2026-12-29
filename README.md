@@ -14,7 +14,7 @@ The token is stored in the iPhone's Keychain and only sent to Tempest. Never com
 | Current conditions at your station, live wind, rain, lightning, 24-hour history | Your Tempest (WebSocket + REST) |
 | Hourly and 10-day temperatures and rain chance | Blend of National Weather Service, National Blend of Models, ECMWF and Open-Meteo |
 | Sky condition, visibility | Open-Meteo |
-| Comparison reading | Nearest official station (NWS) |
+| Comparison reading | Nearest airport station (Aviation Weather Center) |
 | Severe alerts | National Weather Service (US) |
 | Radar (national, single site, wind), storm tracks | NWS, via Iowa State University |
 | Future radar (3 hours) | NOAA HRRR, via Iowa State University |

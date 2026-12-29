@@ -62,9 +62,12 @@ struct HourlyCard: View {
     }
 
     private var hourAxis: some AxisContent {
-        AxisMarks(values: .stride(by: .hour, count: 6)) { _ in
+        AxisMarks(values: .stride(by: .hour, count: 6)) { value in
             AxisGridLine().foregroundStyle(.white.opacity(0.1))
-            AxisValueLabel(format: .dateTime.hour())
+            AxisValueLabel {
+                // Hours at the forecast's location, not the phone's.
+                if let date = value.as(Date.self) { Text(forecast.format(date, "j")) }
+            }
         }
     }
 
