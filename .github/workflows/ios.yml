@@ -68,6 +68,14 @@ jobs:
           name: SkiWeather-unsigned-ipa
           path: SkiWeather.ipa
 
+      - name: Publish unsigned IPA as a release
+        if: steps.check.outputs.skip == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ios-unsigned --cleanup-tag -y 2>/dev/null || true
+          gh release create ios-unsigned SkiWeather.ipa --target "$GITHUB_SHA" --title "Ski Weather (unsigned IPA)" --notes "Unsigned iPhone build ${{ github.run_number }}. Sign and install it with Sideloadly or AltStore." --prerelease
+
       - name: Write API key
         if: steps.check.outputs.skip != 'true'
         run: |
