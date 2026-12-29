@@ -55,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ios-unsigned --cleanup-tag -y 2>/dev/null || true
-          gh release create ios-unsigned SkiWeather.ipa --target "$GITHUB_SHA" --title "Ski Weather (unsigned IPA)" --notes "Unsigned iPhone build ${{ github.run_number }}. Sign and install it with Sideloadly or AltStore." --prerelease
+          gh release create ios-unsigned SkiWeather.ipa --target main --title "Ski Weather (unsigned IPA)" --notes "Unsigned iPhone build ${{ github.run_number }}. Sign and install it with Sideloadly or AltStore." --prerelease
 
   # Secrets can't be read in a job's "if", so a small job checks them first.
   secrets:
