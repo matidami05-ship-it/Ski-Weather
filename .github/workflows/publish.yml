@@ -22,4 +22,4 @@ jobs:
               d=plistlib.load(open(f,'rb')); print('@@',{k:d.get(k) for k in ('CFBundleIdentifier','CFBundleShortVersionString','CFBundleVersion','MinimumOSVersion','DTXcode','DTSDKName')})
           P
           file Payload/SkiWeather.app/SkiWeather | sed 's/^/@@ /'
-          gh release create ios-unsigned SkiWeather.ipa --target 29cdc4f8229ce989f3af12133effb2e8ca48a329 --title "Ski Weather (unsigned IPA)" --notes "Unsigned iPhone build. Sign and install it with Sideloadly or AltStore." --prerelease
+          gh release create ios-unsigned SkiWeather.ipa --target main --title "Ski Weather (unsigned IPA)" --notes "Unsigned iPhone build. Sign and install it with Sideloadly or AltStore." --prerelease
