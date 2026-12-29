@@ -1,0 +1,25 @@
+name: Publish existing IPA
+on:
+  push:
+    branches: [compile-check]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh run download 52565877212 -n SkiWeather-unsigned-ipa
+          unzip -l SkiWeather.ipa | sed 's/^/@@ /'
+          unzip -q SkiWeather.ipa
+          python3 - <<'P'
+          import plistlib,glob
+          for f in ['Payload/SkiWeather.app/Info.plist']+glob.glob('Payload/SkiWeather.app/PlugIns/*/Info.plist'):
+              d=plistlib.load(open(f,'rb')); print('@@',{k:d.get(k) for k in ('CFBundleIdentifier','CFBundleShortVersionString','CFBundleVersion','MinimumOSVersion','DTXcode','DTSDKName')})
+          P
+          file Payload/SkiWeather.app/SkiWeather | sed 's/^/@@ /'
+          gh release create ios-unsigned SkiWeather.ipa --target 29cdc4f8229ce989f3af12133effb2e8ca48a329 --title "Ski Weather (unsigned IPA)" --notes "Unsigned iPhone build. Sign and install it with Sideloadly or AltStore." --prerelease
