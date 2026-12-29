@@ -182,13 +182,21 @@ func compassDirection(_ degreesValue: Double) -> String {
 extension Forecast {
     static var sample: Forecast {
         let now = Date()
-        let hours = (0..<24).map { i in
-            HourlyPoint(time: now.addingTimeInterval(Double(i) * 3600), temperature: 62 - Double(i % 12),
-                        precipChance: Double((i * 7) % 60), precipitation: 0, weatherCode: i < 6 ? 2 : 61, isDay: i < 8)
+        var hours: [HourlyPoint] = []
+        for i in 0..<24 {
+            let time: Date = now.addingTimeInterval(TimeInterval(i * 3600))
+            let temperature: Double = Double(62 - i % 12)
+            let chance: Double = Double((i * 7) % 60)
+            let code: Int = i < 6 ? 2 : 61
+            hours.append(HourlyPoint(time: time, temperature: temperature, precipChance: chance,
+                                     precipitation: 0, weatherCode: code, isDay: i < 8))
         }
-        let days = (0..<10).map { i in
-            DailyPoint(date: now.addingTimeInterval(Double(i) * 86400), high: 68 - Double(i), low: 50 - Double(i),
-                       precipChance: 30, precipSum: 0.1, weatherCode: i % 3 == 0 ? 61 : 2, sunrise: nil, sunset: nil, uvMax: 4, windMax: 12)
+        var days: [DailyPoint] = []
+        for i in 0..<10 {
+            let date: Date = now.addingTimeInterval(TimeInterval(i * 86400))
+            let code: Int = i % 3 == 0 ? 61 : 2
+            days.append(DailyPoint(date: date, high: Double(68 - i), low: Double(50 - i), precipChance: 30, precipSum: 0.1,
+                                   weatherCode: code, sunrise: nil, sunset: nil, uvMax: 4, windMax: 12))
         }
         let current = CurrentConditions(time: now, temperature: 62, feelsLike: 60, humidity: 55, dewPoint: 45, precipitation: 0,
                                         weatherCode: 2, isDay: true, cloudCover: 40, pressure: 1015, windSpeed: 8,
