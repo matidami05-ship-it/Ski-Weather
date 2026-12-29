@@ -28,7 +28,7 @@ Each source's temperatures 3-12 hours ahead are saved and later compared with wh
 Storm motion in the Iowa State feed is the direction a storm comes FROM. `StormCell.heading` flips it.
 
 ## Building
-GitHub Actions builds on every push to `main`. With the secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_CONTENT` and `APPLE_TEAM_ID` it signs and uploads to TestFlight. Without them it compiles and saves an unsigned IPA.
+GitHub Actions builds on every push to `main`. With the secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_CONTENT` and `APPLE_TEAM_ID` it signs and uploads to TestFlight. Every build also publishes an unsigned IPA on the Releases page, for installing with Sideloadly or AltStore.
 
 Signing reuses the shared certificate in `signing/dev.p12.enc`. The workflow stops rather than create a new one if it can't decrypt that file.
 

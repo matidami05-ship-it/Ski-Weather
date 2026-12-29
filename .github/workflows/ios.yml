@@ -10,28 +10,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  testflight:
-    runs-on: xcode-27
+  # Always builds the installable IPA, on the standard runner because it's readily available.
+  ipa:
+    runs-on: macos-26
     permissions:
       contents: write
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
-      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
-      - name: Check signing secrets
-        id: check
-        run: |
-          missing=""
-          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_CONTENT TEAM_ID; do
-            [ -z "${!v}" ] && missing="$missing $v"
-          done
-          if [ -n "$missing" ]; then
-            echo "::warning::TestFlight upload skipped — missing secrets:$missing (the build is still compile-checked)"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@v5
 
       - name: Pick newest Xcode
@@ -42,8 +26,7 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
-      - name: Compile check (no signing)
-        if: steps.check.outputs.skip == 'true'
+      - name: Build unsigned IPA
         run: |
           set -o pipefail
           xcodebuild -project SkiWeather.xcodeproj -scheme SkiWeather \
@@ -62,22 +45,64 @@ jobs:
           zip -qry SkiWeather.ipa Payload
 
       - name: Upload unsigned IPA
-        if: steps.check.outputs.skip == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SkiWeather-unsigned-ipa
           path: SkiWeather.ipa
 
       - name: Publish unsigned IPA as a release
-        if: steps.check.outputs.skip == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ios-unsigned --cleanup-tag -y 2>/dev/null || true
           gh release create ios-unsigned SkiWeather.ipa --target "$GITHUB_SHA" --title "Ski Weather (unsigned IPA)" --notes "Unsigned iPhone build ${{ github.run_number }}. Sign and install it with Sideloadly or AltStore." --prerelease
 
+  # Secrets can't be read in a job's "if", so a small job checks them first.
+  secrets:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - id: check
+        run: |
+          missing=""
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_CONTENT APPLE_TEAM_ID; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::TestFlight skipped. Missing secrets:$missing"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  testflight:
+    needs: secrets
+    if: needs.secrets.outputs.ready == 'true'
+    runs-on: xcode-27
+    permissions:
+      contents: write
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Pick newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
       - name: Write API key
-        if: steps.check.outputs.skip != 'true'
         run: |
           # Trim stray spaces/newlines pasted into the ID secrets.
           ASC_KEY_ID=$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')
@@ -127,7 +152,6 @@ jobs:
           echo "KEYS_DIR=$RUNNER_TEMP/keys" >> "$GITHUB_ENV"
 
       - name: Test API key with Apple
-        if: steps.check.outputs.skip != 'true'
         run: |
           cat > "$RUNNER_TEMP/jwt.rb" <<'RUBY'
           require "openssl"; require "base64"; require "json"; require "net/http"
@@ -171,7 +195,6 @@ jobs:
           exit 1
 
       - name: Signing certificate (created once, then reused)
-        if: steps.check.outputs.skip != 'true'
         run: |
           set -e
           T="$RUNNER_TEMP/cert"; mkdir -p "$T"
@@ -247,7 +270,6 @@ jobs:
           rm -rf "$T"
 
       - name: Archive (signed)
-        if: steps.check.outputs.skip != 'true'
         run: |
           xcodebuild -project SkiWeather.xcodeproj -scheme SkiWeather \
             -configuration Release -destination 'generic/platform=iOS' \
@@ -264,7 +286,6 @@ jobs:
             }
 
       - name: Upload to TestFlight
-        if: steps.check.outputs.skip != 'true'
         run: |
           cat > ExportOptions.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
